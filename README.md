@@ -35,7 +35,6 @@
 | [`contour/`](contour/) | Устанавливаемый пакет гибридного контура: инсталляторы, конфиги LiteLLM день/ночь, скрипты режимов и smoke-тест. Начните с [contour/README.md](contour/README.md). |
 | [`probe-v0.1.1/`](probe-v0.1.1/) | AutoProfiler Probe 0.1.1 (Windows): измеряет железо, пишет `hardware_profile.json` и `hardware_report.md`. Запуск двойным щелчком — `run_probe.bat`, инструкция — `START_HERE_RU.txt`. |
 | [`probe-v0.2/`](probe-v0.2/) | Экспериментальный кандидат probe v0.2 (`probe.ps1`). Ещё не проверен на разных машинах — честный статус на странице проекта. |
-| `llmplus-autoprofiler-probe-easy-start.zip` | Тот же Probe 0.1.1 одним ZIP-архивом, как он отдаётся со страницы AutoProfiler. |
 | [`docs/`](docs/) | Документация, включая [интеграцию colibri](docs/colibri-integration.md). |
 
 ## Как части связаны
