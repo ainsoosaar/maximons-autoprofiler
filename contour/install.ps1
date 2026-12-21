@@ -8,13 +8,16 @@
 #   4. Check Ollama and offer to download the local model (shows the
 #      size; downloads nothing without your "yes"), create the
 #      qwen-night alias with num_ctx=4096
-#   5. Start the proxy at http://127.0.0.1:4000, check health,
+#   5. Offer to install Jcode and register the contour provider
+#      (optional, only with your consent)
+#   6. Start the proxy at http://127.0.0.1:4000, check health,
 #      print the endpoint and next steps
 #
 # Options:
 #   -Mode day|night  first-start mode (default day)
 #   -SkipKeys        do not ask for provider API keys
 #   -SkipModel       do not offer the local model download
+#   -SkipJcode       do not offer Jcode install and setup
 #   -NoStart         install only, do not start the proxy
 #   -NoWait          start the proxy in the background and return
 #   -Yes             answer "yes" to download questions
@@ -24,6 +27,7 @@ param(
     [string]$Mode = "day",
     [switch]$SkipKeys,
     [switch]$SkipModel,
+    [switch]$SkipJcode,
     [switch]$NoStart,
     [switch]$NoWait,
     [switch]$Yes
@@ -70,17 +74,17 @@ if (-not $PythonCmd) {
 $PythonExe = $PythonCmd[0]
 $PythonArgs = if ($PythonCmd.Length -gt 1) { @($PythonCmd[1..($PythonCmd.Length - 1)]) } else { @() }
 $PythonVersion = & $PythonExe @PythonArgs --version
-Write-Host "[1/5] Python: $PythonVersion"
+Write-Host "[1/6] Python: $PythonVersion"
 
 # --- 2. venv + LiteLLM -------------------------------------------------------
 $VenvPython = Join-Path $ContourDir ".venv\Scripts\python.exe"
 $LitellmBin = Join-Path $ContourDir ".venv\Scripts\litellm.exe"
 if (-not (Test-Path $VenvPython)) {
-    Write-Host "[2/5] Creating local environment contour\.venv ..."
+    Write-Host "[2/6] Creating local environment contour\.venv ..."
     & $PythonExe @PythonArgs -m venv (Join-Path $ContourDir ".venv")
     if ($LASTEXITCODE -ne 0) { throw "Failed to create the virtual environment." }
 } else {
-    Write-Host "[2/5] Environment contour\.venv already exists."
+    Write-Host "[2/6] Environment contour\.venv already exists."
 }
 
 if (Test-Path $LitellmBin) {
@@ -103,7 +107,7 @@ if (Test-Path $LitellmBin) {
 }
 
 # --- 3. .env and keys ---------------------------------------------------------
-Write-Host "[3/5] Local configuration and keys..."
+Write-Host "[3/6] Local configuration and keys..."
 & $VenvPython (Join-Path $ContourDir "scripts\env_tool.py") init
 if ($LASTEXITCODE -ne 0) { throw "env_tool.py init failed." }
 if (-not $SkipKeys) {
@@ -114,7 +118,7 @@ if (-not $SkipKeys) {
 }
 
 # --- 4. Ollama and the local model -------------------------------------------
-Write-Host "[4/5] Local night model (Ollama)..."
+Write-Host "[4/6] Local night model (Ollama)..."
 $OllamaModel = (& $VenvPython (Join-Path $ContourDir "scripts\env_tool.py") get OLLAMA_MODEL).Trim()
 if (-not $OllamaModel) { $OllamaModel = "qwen2.5-coder:3b" }
 
@@ -169,8 +173,49 @@ if ($SkipModel) {
     }
 }
 
-# --- 5. Start ------------------------------------------------------------------
-Write-Host "[5/5] Starting the contour..."
+
+# --- 5. Jcode (optional) --------------------------------------------------------
+Write-Host "[5/6] Jcode - lightweight swarm agent harness (optional)..."
+if ($SkipJcode) {
+    Write-Host "      Jcode skipped (-SkipJcode)."
+} else {
+    $JcodeReady = $false
+    if (Get-Command jcode -ErrorAction SilentlyContinue) {
+        Write-Host "      Jcode is already installed."
+        $JcodeReady = $true
+    } elseif (Ask-Yes "Download and install Jcode (official jcode.sh installer)?") {
+        try {
+            Invoke-RestMethod https://jcode.sh/install.ps1 | Invoke-Expression
+            if (Get-Command jcode -ErrorAction SilentlyContinue) {
+                $JcodeReady = $true
+            } else {
+                Write-Host "      Jcode installed but not on PATH in this window."
+                Write-Host "      Open a new terminal and register the provider"
+                Write-Host "      manually (command in docs\jcode-integration.md)."
+            }
+        } catch {
+            Write-Host "      Jcode installation failed, continuing without it."
+        }
+    } else {
+        Write-Host "      Jcode installation skipped. Later: https://jcode.sh"
+    }
+    if ($JcodeReady) {
+        $MasterKey = (& $VenvPython (Join-Path $ContourDir "scripts\env_tool.py") get LITELLM_MASTER_KEY).Trim()
+        if ($MasterKey -and (Ask-Yes "Register the llm-plus provider in Jcode (smart-auto on the local contour)?")) {
+            $MasterKey | jcode provider add llm-plus --base-url http://127.0.0.1:4000/v1 --model smart-auto --api-key-stdin --set-default
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "      llm-plus provider registered. Run: jcode --provider-profile llm-plus"
+                Write-Host "      After the proxy starts, check: jcode --provider-profile llm-plus auth-test"
+            } else {
+                Write-Host "      Could not register the provider (profile may already exist)."
+                Write-Host "      Manual command: docs\jcode-integration.md"
+            }
+        }
+    }
+}
+
+# --- 6. Start ------------------------------------------------------------------
+Write-Host "[6/6] Starting the contour..."
 if ($NoStart) {
     Write-Host "Installation finished, start skipped (-NoStart)."
     Write-Host "Day start:   powershell -File scripts\day.ps1"
@@ -179,7 +224,7 @@ if ($NoStart) {
 }
 
 Write-Host "Next steps:"
-Write-Host "  - clients (Cline/OpenCode/Claude Code) connect to the endpoint"
+Write-Host "  - clients (Jcode/Cline/OpenCode/Claude Code) connect to the endpoint"
 Write-Host "    below, model smart-auto, key = LITELLM_MASTER_KEY from .env;"
 Write-Host "  - evening: scripts\stop.ps1, then scripts\night.ps1 (offline);"
 Write-Host "  - morning: scripts\stop.ps1, then scripts\day.ps1 (online);"

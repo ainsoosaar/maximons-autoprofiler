@@ -98,8 +98,9 @@ chmod +x start-here.sh scripts/*.sh   # если права не сохрани�
    и печатает endpoint и дальнейшие шаги.
 
 Параметры: `--mode night` / `-Mode night` — первый запуск сразу в
-ночном режиме; `--skip-keys`, `--skip-model`, `--no-start`, `--no-wait`
-(Windows: `-SkipKeys`, `-SkipModel`, `-NoStart`, `-NoWait`);
+ночном режиме; `--skip-keys`, `--skip-model`, `--skip-jcode`,
+`--no-start`, `--no-wait`
+(Windows: `-SkipKeys`, `-SkipModel`, `-SkipJcode`, `-NoStart`, `-NoWait`);
 `--yes` / `-Yes` — согласие на загрузки без вопросов.
 
 Повторный запуск инсталлятора безопасен: существующие `.venv`, `.env`,

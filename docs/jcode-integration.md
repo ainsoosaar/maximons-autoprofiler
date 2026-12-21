@@ -62,6 +62,11 @@ jcode --provider-profile llm-plus auth-test
 jcode --provider-profile llm-plus
 ```
 
+Инсталлятор контура (`contour/START-HERE.bat` / `contour/start-here.sh`)
+предлагает этот шаг сам: с вашего явного согласия ставит Jcode
+официальным инсталлятором и прописывает провайдера `llm-plus`.
+Отключить предложение: `--skip-jcode` / `-SkipJcode`.
+
 `LITELLM_MASTER_KEY` берётся из вашего `contour/.env`. Формат профиля
 (`~/.jcode/config.toml`, секция `[providers.llm-plus]`) сверяйте с
 документацией вашей версии Jcode — проект молодой и меняется быстро.

@@ -9,13 +9,16 @@
 #   4. Проверяет Ollama и предлагает скачать локальную модель
 #      (показывает размер; без вашего «да» ничего не качает),
 #      создаёт алиас qwen-night с num_ctx=4096
-#   5. Запускает прокси на http://127.0.0.1:4000, проверяет health
+#   5. Предлагает поставить Jcode и прописать провайдера контура
+#      (опционально, только с вашего согласия)
+#   6. Запускает прокси на http://127.0.0.1:4000, проверяет health
 #      и печатает endpoint и дальнейшие шаги
 #
 # Параметры:
 #   --mode day|night   режим первого запуска (по умолчанию day)
 #   --skip-keys        не спрашивать ключи провайдеров
 #   --skip-model       не предлагать загрузку локальной модели
+#   --skip-jcode       не предлагать установку и настройку Jcode
 #   --no-start         только установить, прокси не запускать
 #   --no-wait          запустить прокси в фоне и вернуть терминал
 #   --yes              отвечать «да» на вопросы о загрузках
@@ -28,6 +31,7 @@ cd "$CONTOUR_DIR"
 MODE="day"
 SKIP_KEYS=0
 SKIP_MODEL=0
+SKIP_JCODE=0
 NO_START=0
 NO_WAIT=0
 ASSUME_YES=0
@@ -36,6 +40,7 @@ while [ $# -gt 0 ]; do
     --mode) MODE="${2:-day}"; shift 2 ;;
     --skip-keys) SKIP_KEYS=1; shift ;;
     --skip-model) SKIP_MODEL=1; shift ;;
+    --skip-jcode) SKIP_JCODE=1; shift ;;
     --no-start) NO_START=1; shift ;;
     --no-wait) NO_WAIT=1; shift ;;
     --yes) ASSUME_YES=1; shift ;;
@@ -85,19 +90,19 @@ if [ -z "$PYTHON" ]; then
   echo " macOS: brew install python) — и запустите этот скрипт снова."
   exit 1
 fi
-echo "[1/5] Python: $("$PYTHON" --version 2>&1) ($(command -v "$PYTHON"))"
+echo "[1/6] Python: $("$PYTHON" --version 2>&1) ($(command -v "$PYTHON"))"
 
 # --- 2. venv + LiteLLM ------------------------------------------------------
 VENV_PYTHON="$CONTOUR_DIR/.venv/bin/python"
 if [ ! -x "$VENV_PYTHON" ]; then
-  echo "[2/5] Создаю локальное окружение contour/.venv ..."
+  echo "[2/6] Создаю локальное окружение contour/.venv ..."
   if ! "$PYTHON" -m venv "$CONTOUR_DIR/.venv"; then
     echo "Не удалось создать venv. На Debian/Ubuntu обычно помогает:" >&2
     echo "  sudo apt install python3-venv" >&2
     exit 1
   fi
 else
-  echo "[2/5] Окружение contour/.venv уже есть."
+  echo "[2/6] Окружение contour/.venv уже есть."
 fi
 
 if [ -x "$CONTOUR_DIR/.venv/bin/litellm" ]; then
@@ -119,7 +124,7 @@ else
 fi
 
 # --- 3. .env и ключи ---------------------------------------------------------
-echo "[3/5] Локальная конфигурация и ключи..."
+echo "[3/6] Локальная конфигурация и ключи..."
 "$VENV_PYTHON" "$CONTOUR_DIR/scripts/env_tool.py" init
 if [ "$SKIP_KEYS" -eq 0 ]; then
   "$VENV_PYTHON" "$CONTOUR_DIR/scripts/env_tool.py" prompt
@@ -129,7 +134,7 @@ else
 fi
 
 # --- 4. Ollama и локальная модель -------------------------------------------
-echo "[4/5] Локальная ночная модель (Ollama)..."
+echo "[4/6] Локальная ночная модель (Ollama)..."
 OLLAMA_MODEL="$("$VENV_PYTHON" "$CONTOUR_DIR/scripts/env_tool.py" get OLLAMA_MODEL)"
 [ -n "$OLLAMA_MODEL" ] || OLLAMA_MODEL="qwen2.5-coder:3b"
 
@@ -185,8 +190,52 @@ EOF
   fi
 fi
 
-# --- 5. Запуск ----------------------------------------------------------------
-echo "[5/5] Запуск контура..."
+
+# --- 5. Jcode (опционально) ---------------------------------------------------
+echo "[5/6] Jcode — лёгкий harness для роя агентов (опционально)..."
+if [ "$SKIP_JCODE" -eq 1 ]; then
+  echo "      Jcode пропущен (--skip-jcode)."
+else
+  JCODE_READY=0
+  if command -v jcode >/dev/null 2>&1; then
+    echo "      Jcode уже установлен: $(jcode --version 2>/dev/null || echo 'версия не определилась')"
+    JCODE_READY=1
+  elif ask_yes "Скачать и установить Jcode (официальный инсталлятор jcode.sh)?"; then
+    if curl -fsSL https://jcode.sh/install | bash; then
+      export PATH="$HOME/.local/bin:$HOME/.jcode/bin:$PATH"
+      if command -v jcode >/dev/null 2>&1; then
+        JCODE_READY=1
+      else
+        echo "      Jcode установлен, но не найден в PATH этого окна."
+        echo "      Откройте новый терминал и пропишите провайдера вручную"
+        echo "      (команда — в docs/jcode-integration.md)."
+      fi
+    else
+      echo "      Установка Jcode не удалась, продолжаю без него."
+    fi
+  else
+    echo "      Установка Jcode пропущена. Позже: https://jcode.sh"
+  fi
+  if [ "$JCODE_READY" -eq 1 ]; then
+    MASTER_KEY="$("$VENV_PYTHON" "$CONTOUR_DIR/scripts/env_tool.py" get LITELLM_MASTER_KEY)"
+    if [ -n "$MASTER_KEY" ] && ask_yes "Прописать в Jcode провайдера llm-plus (smart-auto на локальном контуре)?"; then
+      if printf '%s' "$MASTER_KEY" | jcode provider add llm-plus \
+          --base-url http://127.0.0.1:4000/v1 \
+          --model smart-auto \
+          --api-key-stdin \
+          --set-default; then
+        echo "      Провайдер llm-plus прописан. Запуск: jcode --provider-profile llm-plus"
+        echo "      Проверка после старта прокси: jcode --provider-profile llm-plus auth-test"
+      else
+        echo "      Не удалось прописать провайдера (возможно, профиль уже есть)."
+        echo "      Ручная команда — в docs/jcode-integration.md."
+      fi
+    fi
+  fi
+fi
+
+# --- 6. Запуск ----------------------------------------------------------------
+echo "[6/6] Запуск контура..."
 if [ "$NO_START" -eq 1 ]; then
   echo "Установка завершена, запуск пропущен (--no-start)."
   echo "Запуск днём:  ./scripts/day.sh"
@@ -195,7 +244,7 @@ if [ "$NO_START" -eq 1 ]; then
 fi
 
 echo "Дальше:"
-echo "  - клиенты (Cline/OpenCode/Claude Code) подключаются к endpoint ниже,"
+echo "  - клиенты (Jcode/Cline/OpenCode/Claude Code) подключаются к endpoint ниже,"
 echo "    модель smart-auto, ключ — LITELLM_MASTER_KEY из contour/.env;"
 echo "  - вечером: ./scripts/stop.sh && ./scripts/night.sh  (офлайн);"
 echo "  - утром:   ./scripts/stop.sh && ./scripts/day.sh    (онлайн);"
