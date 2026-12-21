@@ -137,6 +137,22 @@ chmod +x start-here.sh scripts/*.sh   # если права не сохрани�
 }
 ```
 
+**Jcode:** лёгкий терминальный harness для роя параллельных
+кодинг-агентов; подключается к контуру как к OpenAI-совместимому
+провайдеру (ключ передаётся через stdin, не в историю shell):
+
+```bash
+printf '%s' "$LITELLM_MASTER_KEY" | jcode provider add llm-plus \
+  --base-url http://127.0.0.1:4000/v1 \
+  --model smart-auto \
+  --api-key-stdin \
+  --set-default
+jcode --provider-profile llm-plus auth-test
+```
+
+Как Jcode встраивается в стек LLM+ и чем рой днём отличается от
+ночного режима — [docs/jcode-integration.md](../docs/jcode-integration.md).
+
 **Claude Code:** LiteLLM Proxy умеет Anthropic-совместимый вход,
 поэтому Claude Code направляется на тот же локальный прокси:
 

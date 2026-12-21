@@ -35,7 +35,7 @@
 | [`contour/`](contour/) | Устанавливаемый пакет гибридного контура: инсталляторы, конфиги LiteLLM день/ночь, скрипты режимов и smoke-тест. Начните с [contour/README.md](contour/README.md). |
 | [`probe-v0.1.1/`](probe-v0.1.1/) | AutoProfiler Probe 0.1.1 (Windows): измеряет железо, пишет `hardware_profile.json` и `hardware_report.md`. Запуск двойным щелчком — `run_probe.bat`, инструкция — `START_HERE_RU.txt`. |
 | [`probe-v0.2/`](probe-v0.2/) | Экспериментальный кандидат probe v0.2 (`probe.ps1`). Ещё не проверен на разных машинах — честный статус на странице проекта. |
-| [`docs/`](docs/) | Документация, включая [интеграцию colibri](docs/colibri-integration.md). |
+| [`docs/`](docs/) | Документация, включая [интеграцию colibri](docs/colibri-integration.md) и [интеграцию Jcode](docs/jcode-integration.md). |
 
 ## Как части связаны
 
@@ -57,6 +57,13 @@
   OpenAI-совместимый endpoint; код colibri сюда не включён, ставится
   его собственным инсталлятором. Как colibri меняет требования к probe,
   графу узла и runtime — [docs/colibri-integration.md](docs/colibri-integration.md).
+- **[Jcode](https://github.com/1jehuang/jcode)** (MIT) — опциональный
+  лёгкий терминальный harness поверх контура: рой параллельных
+  кодинг-агентов в одном репозитории при минимальной цене сессии по RAM.
+  Подключается к `smart-auto` как к OpenAI-совместимому провайдеру;
+  код Jcode сюда не включён, ставится его собственным инсталлятором.
+  Архитектура, подключение и честные ограничения —
+  [docs/jcode-integration.md](docs/jcode-integration.md).
 
 ## Безопасность
 
