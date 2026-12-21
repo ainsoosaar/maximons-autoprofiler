@@ -1,0 +1,62 @@
+# LLM+ Hybrid Contour — НОЧНОЙ режим (офлайн)
+# Та же точка входа http://127.0.0.1:4000/v1 и то же имя модели
+# "smart-auto", что и днём, но теперь она идёт в локальную модель
+# через Ollama. Интернет не нужен, токены не тратятся, скорость — как
+# тянет ваше железо (на GTX 1050 Ti 4 ГБ с qwen2.5-coder:3b это
+# медленный, но рабочий режим; 7b будет заметно медленнее).
+#
+# Ключи сюда НЕ вписываются: только os.environ/... из локального .env.
+
+model_list:
+  # --- smart-auto ночью = локальная модель --------------------------------
+  # qwen-night — алиас Ollama, который создаёт инсталлятор
+  # (FROM qwen2.5-coder:3b или :7b, PARAMETER num_ctx 4096).
+  - model_name: smart-auto
+    litellm_params:
+      model: ollama_chat/qwen-night
+      api_base: http://127.0.0.1:11434
+      num_ctx: 4096
+
+  - model_name: qwen-night
+    litellm_params:
+      model: ollama_chat/qwen-night
+      api_base: http://127.0.0.1:11434
+      num_ctx: 4096
+
+  # --- colibri (опционально) ----------------------------------------------
+  # Большая MoE-модель локально через colibri, если он установлен и запущен
+  # (его собственный START-HERE.bat / start-here.sh, endpoint :8000/v1).
+  # Замените ID модели на тот, что реально отдаёт ваш colibri.
+  # На слабом железе это единицы токенов в секунду и сотни ГБ загрузки
+  # модели — честный «ночной» режим, а не интерактивный чат.
+  - model_name: colibri-local
+    litellm_params:
+      model: openai/CHANGE-ME-colibri-model  # проверьте ID модели в вашем colibri
+      api_base: http://127.0.0.1:8000/v1
+      api_key: os.environ/COLIBRI_API_KEY
+
+  # --- NVIDIA NIM резерв ----------------------------------------------------
+  # В исходном контуре ночной fallback уходил в mistral-large-4 через
+  # NVIDIA NIM, но его endpoint закрыт 15.12.2026; ниже модель из
+  # живого каталога NIM на 19.12.2026 (GET /v1/models, без ключа). Это ОНЛАЙН-ступень: если сеть ночью отключена полностью,
+  # она просто упадёт. Уберите её из fallbacks ниже, если нужен строгий
+  # офлайн без единой попытки выйти в сеть.
+  - model_name: nvidia-reserve
+    litellm_params:
+      model: nvidia_nim/z-ai/glm-5.3-flash   # каталог NIM ротируется — сверяйте с GET /v1/models
+      api_key: os.environ/NVIDIA_NIM_API_KEY
+
+router_settings:
+  fallbacks:
+    - smart-auto: ["colibri-local", "nvidia-reserve"]
+    - qwen-night: ["colibri-local", "nvidia-reserve"]
+  num_retries: 0
+  allowed_fails: 3
+  cooldown_time: 60
+
+litellm_settings:
+  drop_params: true
+  request_timeout: 600   # локальная модель на слабом железе отвечает долго
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

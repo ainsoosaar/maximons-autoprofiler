@@ -1,0 +1,92 @@
+# LLM+ Hybrid Contour — ДНЕВНОЙ режим (онлайн)
+# LiteLLM Proxy: единая точка входа http://127.0.0.1:4000/v1
+# Клиенты всегда просят модель "smart-auto" — днём она идёт в облачные
+# бесплатные провайдеры с каскадным fallback, ночью (litellm.night.yaml)
+# та же "smart-auto" идёт в локальную модель. Менять настройки клиентов
+# при смене режима не нужно.
+#
+# Ключи сюда НЕ вписываются: только ссылки os.environ/... на переменные
+# из локального файла contour/.env (в репозиторий он не попадает).
+#
+# ID моделей сверены с каталогами провайдеров 19 декабря 2026 года.
+# Каталоги бесплатных тарифов ротируются быстро: если ступень начала
+# падать, сверьте ID с каталогом провайдера (для NVIDIA NIM список
+# отдаётся без ключа: GET https://integrate.api.nvidia.com/v1/models).
+
+model_list:
+  # --- smart-auto: основная дневная цепочка --------------------------------
+  # 1-я попытка: Groq (быстрый бесплатный тариф)
+  - model_name: smart-auto
+    litellm_params:
+      model: groq/openai/gpt-oss-120b   # замена llama-3.3-70b-versatile: на free/developer-тарифе Groq она отключена 16.08.2026
+      api_key: os.environ/GROQ_API_KEY
+
+  # --- отдельные имена провайдеров (они же ступени fallback) --------------
+  - model_name: gemini-flash
+    litellm_params:
+      model: gemini/gemini-3.5-flash-lite   # gemini-2.5-flash выведена; с 01.12.2026 Google ведёт её пользователей на 3.5-flash-lite
+      api_key: os.environ/GEMINI_API_KEY
+
+  - model_name: openrouter-free
+    litellm_params:
+      model: openrouter/openrouter/free   # Free Models Router OpenRouter: сам выбирает доступную free-модель (free-DeepSeek на OpenRouter больше нет); openrouter/ дважды — префикс LiteLLM + ID роутера
+      api_key: os.environ/OPENROUTER_API_KEY
+
+  # NVIDIA NIM — резерв. В исходном контуре сюда падал mistral-large-4,
+  # но его endpoint закрыт 15.12.2026 и в живом каталоге NIM его нет;
+  # ниже модель из живого списка /v1/models на 19.12.2026.
+  - model_name: nvidia-reserve
+    litellm_params:
+      model: nvidia_nim/z-ai/glm-5.3-flash   # каталог NIM ротируется — сверяйте с GET /v1/models
+      api_key: os.environ/NVIDIA_NIM_API_KEY
+
+  # Anthropic Claude — опционально. Это НЕ бесплатный тариф: ключ из
+  # Anthropic Console оплачивается по факту использования.
+  - model_name: claude-sonnet
+    litellm_params:
+      model: anthropic/claude-sonnet-5-5    # claude-sonnet-4-5 выведена 30.11.2026; 5.5 — названная Anthropic замена
+      api_key: os.environ/ANTHROPIC_API_KEY
+
+  # --- локальная ночная модель (доступна и днём как последний резерв) -----
+  # qwen-night — алиас Ollama, который создаёт инсталлятор
+  # (FROM qwen2.5-coder:3b или :7b, num_ctx=4096).
+  - model_name: qwen-night
+    litellm_params:
+      model: ollama_chat/qwen-night
+      api_base: http://127.0.0.1:11434
+      num_ctx: 4096
+
+  # --- colibri (опционально) ----------------------------------------------
+  # Локальный OpenAI-совместимый endpoint colibri. Работает, только если
+  # colibri запущен отдельно (его START-HERE.bat / start-here.sh).
+  # Замените ID модели на тот, что реально отдаёт ваш colibri (coli status).
+  - model_name: colibri-local
+    litellm_params:
+      model: openai/CHANGE-ME-colibri-model  # проверьте ID модели в вашем colibri
+      api_base: http://127.0.0.1:8000/v1
+      api_key: os.environ/COLIBRI_API_KEY
+
+router_settings:
+  # Каскадный fallback: Groq -> Gemini -> OpenRouter -> NVIDIA NIM -> локальная.
+  # Если ключ провайдера не задан в .env, ступень просто упадёт и цепочка
+  # пойдёт дальше — контур работает и с одним ключом, и вообще без ключей
+  # (тогда отвечает локальная qwen-night, если Ollama запущена).
+  fallbacks:
+    - smart-auto: ["gemini-flash", "openrouter-free", "nvidia-reserve", "qwen-night"]
+    - gemini-flash: ["openrouter-free", "nvidia-reserve", "qwen-night"]
+    - openrouter-free: ["nvidia-reserve", "qwen-night"]
+    - nvidia-reserve: ["qwen-night"]
+    - claude-sonnet: ["smart-auto"]
+  num_retries: 0        # повторы не тратим: вместо них работает fallback-цепочка
+  allowed_fails: 3
+  cooldown_time: 60     # секунд «остывания» упавшего провайдера
+
+litellm_settings:
+  drop_params: true     # молча отбрасывать параметры, которые провайдер не понимает
+  request_timeout: 120
+
+general_settings:
+  # Локальный ключ доступа к самому прокси. Генерируется инсталлятором
+  # и лежит только в contour/.env. Клиенты (Cline/OpenCode/Claude Code)
+  # используют его как API-ключ.
+  master_key: os.environ/LITELLM_MASTER_KEY
