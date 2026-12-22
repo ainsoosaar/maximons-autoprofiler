@@ -23,6 +23,8 @@ contour/logs/
 # --- Модели и веса: качаются инсталляторами, в репозиторий не кладутся ---
 models/
 *.gguf
+*.gguf.part
+*.gguf.bad-hash
 *.safetensors
 *.bin
 *.onnx

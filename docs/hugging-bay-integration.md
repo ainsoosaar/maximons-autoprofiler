@@ -40,9 +40,12 @@ probe -> hardware_profile.json (ram_gb, vram_gb, gpu.name)
            локальные фильтры: размер vs бюджет памяти,
              allowlist лицензий, download-ready, мин. размер файла
       -> models.lock.json (chosen + fallbacks, sha256, snapshot)
-      -> загрузка только с согласия пользователя, проверка SHA-256
-      -> регистрация в Ollama (Modelfile) или llama.cpp / colibri
-      -> ночной конфиг контура: qwen-night указывает на выбранную
+      -> contour/scripts/model_install.py
+           загрузка только с согласия, проверка SHA-256,
+           регистрация в Ollama как qwen-night (Modelfile, num_ctx 4096),
+           предыдущая модель сохраняется как qwen-night-prev
+      -> ночной конфиг контура не меняется: smart-auto ночью =
+         qwen-night, а что за ним стоит — решает lock под это железо
 ```
 
 Запуск:
@@ -56,9 +59,23 @@ python3 contour/scripts/model_picker.py --ram-gb 8 --vram-gb 4 --task coding
 python3 contour/scripts/model_picker.py --ram-gb 16 --task coding --write-lock
 ```
 
-Скрипт ничего не скачивает и не устанавливает: только список
+Picker ничего не скачивает и не устанавливает: только список
 кандидатов с размером, лицензией и хешем, плюс опционально
-`models.lock.json`. Живой пример 22.12.2026: для 8 ГБ / VRAM 4 ГБ
+`models.lock.json`. Дальше — авторегистрация одной командой:
+
+```bash
+python3 contour/scripts/model_install.py --dry-run  # план, ничего не трогает
+python3 contour/scripts/model_install.py            # спросит согласие на загрузку
+python3 contour/scripts/model_install.py --yes      # согласие дано заранее
+```
+
+Installer скачивает выбранный GGUF в `contour/models/`, сверяет
+SHA-256 с lock (не совпал — файл уходит в карантин
+`*.gguf.bad-hash` и не регистрируется), сохраняет текущую
+`qwen-night` как `qwen-night-prev` для отката и регистрирует новую
+модель в Ollama под тем же алиасом `qwen-night`. Конфиги контура
+при ротации не редактируются вообще. Ollama не установлена —
+installer останавливается с инструкцией и ничего не качает. Живой пример 22.12.2026: для 8 ГБ / VRAM 4 ГБ
 подобраны модели 1.2–3.4 ГБ, для 16 ГБ — 2.6–6.7 ГБ, все
 Apache-2.0. Одно железо — один набор, другое — другой: это и есть
 ротация под пользователя, а не один ID на всех.
@@ -91,8 +108,6 @@ Apache-2.0. Одно железо — один набор, другое — др
 
 ## Что дальше (не сделано, честно)
 
-- Автоматическая регистрация выбранного GGUF в Ollama одной
-  командой после согласия и проверки хеша.
 - Probe v0.3: свободное место на диске и RAM bandwidth в профиль,
   чтобы бюджет учитывал не только «влезает», но и «как быстро».
 - Тот же picker для colibri: MoE-модели под иерархию

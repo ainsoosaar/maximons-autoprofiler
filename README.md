@@ -69,8 +69,11 @@
   `contour/scripts/model_picker.py` берёт профиль AutoProfiler,
   через фильтр по железу каталога [Hugging Bay](https://huggingbay.xyz)
   подбирает локальную модель под конкретную машину и фиксирует выбор
-  с SHA-256 в `models.lock.json`. Ничего не скачивает сам: загрузка —
-  только с согласия пользователя и с проверкой хеша. Правила ротации
+  с SHA-256 в `models.lock.json`. `contour/scripts/model_install.py`
+  одной командой скачивает выбранный GGUF (только с согласия),
+  проверяет хеш и регистрирует модель в Ollama как `qwen-night`,
+  предыдущую сохраняя как `qwen-night-prev` для отката; конфиги
+  контура при ротации не редактируются. Правила ротации
   и честные оговорки — [docs/hugging-bay-integration.md](docs/hugging-bay-integration.md).
 
 ## Безопасность
