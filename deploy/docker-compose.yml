@@ -1,0 +1,43 @@
+# LLM+ gateway + Maximons node on NAS / any Linux with Docker.
+# Usage: cp ../contour/.env.example .env  (fill your own keys)
+#        docker compose up -d
+# PUID/PGID: set to the owner of the shared cluster folder so the
+# container can write task atoms/results without permission errors
+# (the classic NAS Docker pitfall).
+services:
+  gateway:
+    image: ghcr.io/berriai/litellm:main-latest
+    container_name: llm-plus-gateway
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    ports:
+      - "127.0.0.1:4000:4000"   # local only, never expose the gateway
+    volumes:
+      - ../contour/config:/app/config:ro
+    env_file: .env
+    command: ["--config", "/app/config/litellm.night.yaml", "--port", "4000"]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  node:
+    image: python:3.12-slim
+    container_name: maximons-node
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    working_dir: /repo
+    volumes:
+      - ..:/repo:ro
+      - ${CLUSTER_DIR:-./cluster}:/cluster
+    environment:
+      NODE_ID: "${NODE_ID:-node-1}"
+    # Heartbeat loop: announce this node to the network every 5 min.
+    # Solving atoms is done by the agent/contour on the host; this
+    # container only keeps the node visible and its profile fresh.
+    command: >
+      sh -c "while true; do
+      python3 contour/scripts/cluster.py --dir /cluster heartbeat
+      --node $$NODE_ID --profile /cluster/hardware_profile.json || true;
+      sleep 300; done"

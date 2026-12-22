@@ -1,0 +1,15 @@
+[Unit]
+Description=Maximons node heartbeat (LLM+ network)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Adjust paths and node id for this machine.
+WorkingDirectory=/opt/maximons-autoprofiler
+ExecStart=/bin/sh -c "while true; do python3 contour/scripts/cluster.py --dir /srv/cluster heartbeat --node %H --profile hardware_profile.json || true; sleep 300; done"
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

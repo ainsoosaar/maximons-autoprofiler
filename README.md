@@ -100,6 +100,12 @@
   бенчмарку tok/s (`bench_node.py`). Чужие скиллы перед запуском
   проверяет `skill_audit.py`. Архитектура и честные ограничения —
   [docs/maximons-network.md](docs/maximons-network.md).
+- **Авторазвёртывание** — узел и сеть одной командой: Docker
+  Compose для NAS/Linux (шлюз только на 127.0.0.1, PUID/PGID для
+  общей папки), systemd-сервис, `deploy/join-node.sh`
+  (профиль → бенчмарк → heartbeat), дедлайны, кворум-валидация и
+  кредиты атомов по урокам BOINC. Тиры сети и честные ограничения
+  — [docs/deployment.md](docs/deployment.md).
 
 ## Безопасность
 

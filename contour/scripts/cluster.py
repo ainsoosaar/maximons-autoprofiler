@@ -51,6 +51,7 @@ def cmd_split(a):
                 "output_format": a.output_format, "min_ram_gb": a.min_ram,
                 "max_output_chars": a.max_output, "status": "pending",
                 "created_at": now(), "claimed_by": None, "attempts": 0,
+                "deadline_hours": a.deadline, "quorum": a.quorum, "credits": a.credits,
                 "input_sha256": hashlib.sha256(chunk.encode()).hexdigest()}
         save(Path(a.dir) / "tasks" / f"{tid}.json", task)
     print(f"job {job}: {len(chunks)} task atoms -> {a.dir}/tasks/")
@@ -91,6 +92,19 @@ def cmd_complete(a):
     save(Path(a.dir) / "results" / f"{a.task}.json", result)
     t["status"] = "done"; save(p, t); print(f"done: {a.task}")
 
+def cmd_reclaim(a):
+    """Return expired claimed atoms to the queue (deadline passed)."""
+    import datetime
+    n = 0
+    for p in sorted((Path(a.dir) / "tasks").glob("*.json")):
+        t = load(p)
+        if t["status"] != "claimed" or not t.get("claimed_at"): continue
+        claimed = datetime.datetime.strptime(t["claimed_at"], "%Y-%m-%dT%H:%M:%SZ")
+        age_h = (datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - claimed).total_seconds() / 3600
+        if age_h > t.get("deadline_hours", 24):
+            t["status"] = "pending"; t["claimed_by"] = None; save(p, t); n += 1
+    print(f"reclaimed {n} expired atoms")
+
 def cmd_status(a):
     tasks = [load(p) for p in sorted((Path(a.dir) / "tasks").glob("*.json"))] \
         if (Path(a.dir) / "tasks").exists() else []
@@ -108,14 +122,18 @@ def main():
     s.add_argument("--instruction", required=True); s.add_argument("--job")
     s.add_argument("--max-chars", type=int, default=4000); s.add_argument("--min-ram", type=float, default=4)
     s.add_argument("--max-output", type=int, default=2000); s.add_argument("--output-format", default="text")
+    s.add_argument("--deadline", type=float, default=24, help="hours before a claimed atom returns to queue")
+    s.add_argument("--quorum", type=int, default=1, help="independent results needed to accept (BOINC-style validation)")
+    s.add_argument("--credits", type=int, default=1, help="contribution credit for solving this atom")
     sub.add_parser("assign")
     c = sub.add_parser("claim"); c.add_argument("--node", required=True)
     d = sub.add_parser("complete"); d.add_argument("--node", required=True)
     d.add_argument("--task", required=True); d.add_argument("--output"); d.add_argument("--text", default="")
     sub.add_parser("status")
+    sub.add_parser("reclaim")
     a = ap.parse_args()
     return {"heartbeat": cmd_heartbeat, "split": cmd_split, "assign": cmd_assign,
-            "claim": cmd_claim, "complete": cmd_complete, "status": cmd_status}[a.cmd](a)
+            "claim": cmd_claim, "complete": cmd_complete, "status": cmd_status, "reclaim": cmd_reclaim}[a.cmd](a)
 
 if __name__ == "__main__":
     sys.exit(main() or 0)
