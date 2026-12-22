@@ -27,6 +27,31 @@ def save(p, obj):
     tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(p)
 
+def run_code_sandboxed(code):
+    """Run model code in a throwaway Docker container when Docker is
+    available: no network, read-only fs, memory/cpu/time limits,
+    non-root. Falls back to a plain subprocess ONLY when Docker is
+    absent, and says so in the verdict reason."""
+    import shutil
+    if shutil.which("docker"):
+        try:
+            r = subprocess.run(
+                ["docker", "run", "--rm", "--network", "none",
+                 "--read-only", "--memory", "256m", "--cpus", "0.5",
+                 "--user", "65534:65534", "-i", "python:3.12-slim",
+                 "python3", "-c", code],
+                capture_output=True, text=True, timeout=90)
+            return r.returncode == 0, ("sandbox ok" if r.returncode == 0
+                                       else (r.stderr or "sandbox fail")[:200])
+        except Exception as e:
+            return False, f"sandbox error: {str(e)[:150]}"
+    try:
+        r = subprocess.run([sys.executable, "-c", code],
+                           capture_output=True, text=True, timeout=60)
+        return r.returncode == 0, "NO SANDBOX (docker absent): " + (r.stderr or "ok")[:150]
+    except Exception as e:
+        return False, str(e)[:200]
+
 def verify(atom, result, allow_code):
     if "error" in result: return False, "worker error"
     exp = atom.get("expect")
@@ -43,11 +68,7 @@ def verify(atom, result, allow_code):
     if kind == "code":
         if not allow_code: return False, "code tests disabled (use --allow-code-tests)"
         code = ans + "\n" + exp.get("test", "")
-        try:
-            r = subprocess.run([sys.executable, "-c", code],
-                               capture_output=True, text=True, timeout=60)
-            return r.returncode == 0, (r.stderr or "ok")[:200]
-        except Exception as e: return False, str(e)[:200]
+        return run_code_sandboxed(code)
     return False, f"unknown expect type {kind}"
 
 def main():
