@@ -21,6 +21,12 @@ import argparse, hashlib, json, os, sys, time, urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+try:
+    import signing
+except Exception:
+    signing = None
+
 def now(): return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 def load(p): return json.loads(Path(p).read_text(encoding="utf-8"))
 def save(p, obj):
@@ -65,6 +71,8 @@ def main():
             if t.get("assigned_to") not in (None, a.node): continue
             if ram and t.get("min_ram_gb", 0) > ram: continue
             if (base / "results" / f"{t['task_id']}.json").exists(): continue
+            if signing and signing.verify(t) is False:
+                print(f"[worker] REJECT unsigned/forged atom {t['task_id']}"); continue
             t["status"] = "claimed"; t["claimed_by"] = a.node
             t["claimed_at"] = now(); t["attempts"] = t.get("attempts", 0) + 1
             save(tp, t)
@@ -83,7 +91,7 @@ def main():
                           "started_at": started, "finished_at": now(),
                           "error": str(e)[:300]}
                 t["status"] = "pending"; t["claimed_by"] = None
-            save(base / "results" / f"{t['task_id']}.json", result)
+            save(base / "results" / f"{t['task_id']}.json", signing.sign(result) if signing else result)
             save(tp, t)
             print(f"[worker] {t['task_id']} -> {t['status']}")
         if a.once: return 0

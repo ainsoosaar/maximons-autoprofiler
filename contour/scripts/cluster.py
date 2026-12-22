@@ -13,6 +13,11 @@ whole job, only their atom. No server, no database, no open ports.
 """
 import argparse, hashlib, json, os, sys, time, uuid
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent))
+try:
+    import signing
+except Exception:
+    signing = None
 
 SCHEMA_TASK = "llm-plus/task-atom/v1"
 SCHEMA_NODE = "llm-plus/node/v1"
@@ -53,7 +58,7 @@ def cmd_split(a):
                 "created_at": now(), "claimed_by": None, "attempts": 0,
                 "deadline_hours": a.deadline, "quorum": a.quorum, "credits": a.credits,
                 "input_sha256": hashlib.sha256(chunk.encode()).hexdigest()}
-        save(Path(a.dir) / "tasks" / f"{tid}.json", task)
+        save(Path(a.dir) / "tasks" / f"{tid}.json", signing.sign(task) if signing else task)
     print(f"job {job}: {len(chunks)} task atoms -> {a.dir}/tasks/")
 
 def nodes(a):

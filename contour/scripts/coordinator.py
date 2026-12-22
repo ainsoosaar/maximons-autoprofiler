@@ -21,6 +21,12 @@ Stdlib only. Usage: coordinator.py --dir cluster [--once]
 import argparse, json, subprocess, sys, time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+try:
+    import signing
+except Exception:
+    signing = None
+
 def load(p): return json.loads(Path(p).read_text(encoding="utf-8"))
 def save(p, obj):
     tmp = Path(str(p) + ".tmp")
@@ -92,7 +98,11 @@ def main():
             except Exception: continue
             rp = base / "results" / f"{t['task_id']}.json"
             if t.get("status") == "done" and rp.exists() and not t.get("verdict"):
-                ok, reason = verify(t, load(rp), a.allow_code_tests)
+                res = load(rp)
+                if signing and signing.verify(res) is False:
+                    ok, reason = False, "bad result signature"
+                else:
+                    ok, reason = verify(t, res, a.allow_code_tests)
                 t["verdict"] = "accepted" if ok else "rejected"
                 t["verdict_reason"] = reason
                 save(tp, t)
