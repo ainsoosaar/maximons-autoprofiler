@@ -22,7 +22,7 @@ def sign(obj, key=None):
     key = key if key is not None else secret()
     if not key:
         return obj
-    obj = dict(obj)
+    obj = dict(obj); obj["sig_version"] = 1
     obj["signature"] = hmac.new(key.encode(), canonical(obj),
                                 hashlib.sha256).hexdigest()
     return obj

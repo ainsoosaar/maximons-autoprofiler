@@ -57,7 +57,8 @@ def cmd_split(a):
                 "max_output_chars": a.max_output, "status": "pending",
                 "created_at": now(), "claimed_by": None, "attempts": 0,
                 "deadline_hours": a.deadline, "quorum": a.quorum, "credits": a.credits,
-                "input_sha256": hashlib.sha256(chunk.encode()).hexdigest()}
+                "input_sha256": hashlib.sha256(chunk.encode()).hexdigest(),
+                "author": os.environ.get("MAXIMONS_NODE_ID")}
         save(Path(a.dir) / "tasks" / f"{tid}.json", signing.sign(task) if signing else task)
     print(f"job {job}: {len(chunks)} task atoms -> {a.dir}/tasks/")
 

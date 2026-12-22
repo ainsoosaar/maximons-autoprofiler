@@ -44,11 +44,12 @@ def run_code_sandboxed(code):
             r = subprocess.run(
                 ["docker", "run", "--rm", "--network", "none",
                  "--read-only", "--memory", "256m", "--cpus", "0.5",
+                 "--pids-limit", "64", "--tmpfs", "/tmp:size=16m",
                  "--user", "65534:65534", "-i", "python:3.12-slim",
                  "python3", "-c", code],
-                capture_output=True, text=True, timeout=90)
-            return r.returncode == 0, ("sandbox ok" if r.returncode == 0
-                                       else (r.stderr or "sandbox fail")[:200])
+                capture_output=True, text=True, timeout=60)
+            out = (r.stdout + r.stderr)[:65536]
+            return r.returncode == 0, ("sandbox ok" if r.returncode == 0 else out[:200])
         except Exception as e:
             return False, f"sandbox error: {str(e)[:150]}"
     try:
@@ -58,7 +59,7 @@ def run_code_sandboxed(code):
     except Exception as e:
         return False, str(e)[:200]
 
-def verify(atom, result, allow_code):
+def verify(atom, result, allow_code, require_sandbox=False):
     if "error" in result: return False, "worker error"
     exp = atom.get("expect")
     if not exp: return True, "no expect defined"
@@ -74,6 +75,9 @@ def verify(atom, result, allow_code):
     if kind == "code":
         if not allow_code: return False, "code tests disabled (use --allow-code-tests)"
         code = ans + "\n" + exp.get("test", "")
+        import shutil
+        if require_sandbox and not shutil.which("docker"):
+            return False, "NO SANDBOX: rejected (--require-sandbox)"
         return run_code_sandboxed(code)
     return False, f"unknown expect type {kind}"
 
@@ -82,6 +86,8 @@ def main():
     ap.add_argument("--dir", default="cluster")
     ap.add_argument("--poll", type=int, default=15)
     ap.add_argument("--once", action="store_true")
+    ap.add_argument("--require-sandbox", action="store_true",
+                    help="reject code tests when Docker sandbox is unavailable")
     ap.add_argument("--allow-code-tests", action="store_true",
                     help="execute model code for expect.type=code (own tasks only)")
     a = ap.parse_args()
@@ -99,10 +105,22 @@ def main():
             rp = base / "results" / f"{t['task_id']}.json"
             if t.get("status") == "done" and rp.exists() and not t.get("verdict"):
                 res = load(rp)
+                if t.get("quorum", 1) > 1:
+                    same = [r for r in (load(x) for x in (base / "results").glob(f"{t['task_id']}*.json"))
+                            if r.get("answer_sha256") == res.get("answer_sha256")]
+                    if len(same) < t["quorum"]:
+                        print(f"[coord] {t['task_id']} quorum not met ({len(same)}/{t['quorum']})")
+                        pending += 1; continue
+                if res.get("task_id") != t["task_id"]:
+                    ok, reason = False, "replay: result task_id mismatch"
+                    t["verdict"] = "rejected"; t["verdict_reason"] = reason; save(tp, t); continue
+                if t.get("author") and res.get("node_id") == t.get("author"):
+                    ok, reason = False, "self-dealing: author cannot solve own atom"
+                    t["verdict"] = "rejected"; t["verdict_reason"] = reason; save(tp, t); continue
                 if signing and signing.verify(res) is False:
                     ok, reason = False, "bad result signature"
                 else:
-                    ok, reason = verify(t, res, a.allow_code_tests)
+                    ok, reason = verify(t, res, a.allow_code_tests, a.require_sandbox)
                 t["verdict"] = "accepted" if ok else "rejected"
                 t["verdict_reason"] = reason
                 save(tp, t)
