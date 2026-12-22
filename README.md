@@ -35,7 +35,8 @@
 | [`contour/`](contour/) | Устанавливаемый пакет гибридного контура: инсталляторы, конфиги LiteLLM день/ночь, скрипты режимов и smoke-тест. Начните с [contour/README.md](contour/README.md). |
 | [`probe-v0.1.1/`](probe-v0.1.1/) | AutoProfiler Probe 0.1.1 (Windows): измеряет железо, пишет `hardware_profile.json` и `hardware_report.md`. Запуск двойным щелчком — `run_probe.bat`, инструкция — `START_HERE_RU.txt`. |
 | [`probe-v0.2/`](probe-v0.2/) | Экспериментальный кандидат probe v0.2 (`probe.ps1`). Ещё не проверен на разных машинах — честный статус на странице проекта. |
-| [`docs/`](docs/) | Документация, включая [интеграцию colibri](docs/colibri-integration.md), [интеграцию Jcode](docs/jcode-integration.md) и [ротацию моделей через Hugging Bay](docs/hugging-bay-integration.md). |
+| [`docs/`](docs/) | Документация, включая [интеграцию colibri](docs/colibri-integration.md), [интеграцию Jcode](docs/jcode-integration.md), [ротацию моделей через Hugging Bay](docs/hugging-bay-integration.md) и [guard-слой](docs/guard-layer.md). |
+| [`AGENTS.md`](AGENTS.md) | Установка одной фразой своему ИИ-агенту: «Установи LLM+ с github.com/ainsoosaar/maximons-autoprofiler и настрой под моё железо» — агент сам поставит контур по этому файлу, спрашивая согласие перед загрузками. |
 
 ## Как части связаны
 
@@ -75,6 +76,15 @@
   предыдущую сохраняя как `qwen-night-prev` для отката; конфиги
   контура при ротации не редактируются. Правила ротации
   и честные оговорки — [docs/hugging-bay-integration.md](docs/hugging-bay-integration.md).
+- **Guard-слой** — перед `smart-auto` стоят локальные открытые
+  модели Евгения Арсентьева (MIT/Apache-2.0, без обращений к API):
+  ArsGuard ловит промпт-инъекции EN/ES/RU в недоверенном тексте,
+  PII Detector скрывает личные данные и секреты до облачной модели.
+  Точка входа — `contour/scripts/guard_check.py` (работает и без
+  моделей, на regex-базлайне, честно об этом сообщая). Остальные
+  модели каталога (reranker для RAG/Graphify, грамматика,
+  тональность, эмоции, голос) — опциональные навыки узла.
+  Архитектура, DOI и ограничения — [docs/guard-layer.md](docs/guard-layer.md).
 
 ## Безопасность
 
