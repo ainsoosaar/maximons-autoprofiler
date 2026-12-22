@@ -46,6 +46,8 @@ def main():
         f"<td>{t.get('min_ram_gb','?')} GB</td><td>{t.get('credits',1)}</td>"
         f"<td>{esc(str(t.get('verdict_reason') or ''))[:80]}</td></tr>"
         for t in tasks) or "<tr><td colspan=7>no tasks yet</td></tr>"
+    modes = {r.get("sig_version") for r in results.values()}
+    trust = "Ed25519" if modes == {2} else ("HMAC shared secret" if modes == {1} else "mixed/none")
     stats = " · ".join(f"{k}: {v}" for k, v in sorted(counts.items())) or "empty"
     page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <title>Maximons network</title><style>
@@ -54,7 +56,7 @@ h1{{color:#f5b544}}table{{border-collapse:collapse;width:100%;margin:1rem 0}}
 th,td{{border:1px solid #2a3040;padding:.4rem .6rem;text-align:left;font-size:.9rem}}
 th{{background:#151a26}}.muted{{color:#8a93a6}}</style></head><body>
 <h1>🌐 Maximons network</h1>
-<p class="muted">Generated {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')} · tasks — {esc(stats)}</p>
+<p class="muted">Generated {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')} · tasks — {esc(stats)} · trust mode: {esc(trust)}</p>
 <h2>Nodes ({len(nodes)})</h2>
 <table><tr><th>Node</th><th>RAM</th><th>VRAM</th><th>tok/s</th><th>Roles</th>
 <th>Reputation</th><th>Credits</th><th>Last seen</th></tr>{node_rows}</table>

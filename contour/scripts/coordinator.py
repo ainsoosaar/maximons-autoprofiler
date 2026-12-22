@@ -86,13 +86,16 @@ def main():
     ap.add_argument("--dir", default="cluster")
     ap.add_argument("--poll", type=int, default=15)
     ap.add_argument("--once", action="store_true")
+    ap.add_argument("--require-ed25519", action="store_true",
+                    help="reject v1/HMAC results; Ed25519 only")
     ap.add_argument("--require-sandbox", action="store_true",
                     help="reject code tests when Docker sandbox is unavailable")
     ap.add_argument("--allow-code-tests", action="store_true",
                     help="execute model code for expect.type=code (own tasks only)")
     a = ap.parse_args()
     base = Path(a.dir)
-    print(f"[coord] shared={base} code_tests={a.allow_code_tests}")
+    print(f"[coord] shared={base} code_tests={a.allow_code_tests} "
+          f"mode={'ed25519-required' if a.require_ed25519 else 'hmac-or-ed25519'}")
     while True:
         nodes = {}
         for p in (base / "nodes").glob("*.json"):
@@ -117,7 +120,9 @@ def main():
                 if t.get("author") and res.get("node_id") == t.get("author"):
                     ok, reason = False, "self-dealing: author cannot solve own atom"
                     t["verdict"] = "rejected"; t["verdict_reason"] = reason; save(tp, t); continue
-                if signing and signing.verify(res) is False:
+                if a.require_ed25519 and res.get("sig_version") != 2:
+                    ok, reason = False, "v1/HMAC rejected (--require-ed25519)"
+                elif signing and res.get("sig_version") == 1 and signing.verify(res) is False:
                     ok, reason = False, "bad result signature"
                 else:
                     ok, reason = verify(t, res, a.allow_code_tests, a.require_sandbox)

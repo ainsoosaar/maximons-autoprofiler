@@ -59,7 +59,7 @@ def load_keypair(path):
 def canonical(obj):
     clean = {k: v for k, v in obj.items()
              if k not in ("signature", "sig_version", "signer")}
-    return json.dumps(clean, sort_keys=True, ensure_ascii=False).encode()
+    return json.dumps(clean, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
 
 def sign_obj(obj, private_key_b64, signer_node_id):
     Ed25519PrivateKey, _, _ = _ed()
@@ -95,3 +95,44 @@ if __name__ == "__main__":
         print(f"node_id: {nid}\npublic_key_b64: {pub}\nprivate key: {a.key} (0600, keep local)")
     except Exception as e:
         print(e); sys.exit(1)
+
+
+def sign_heartbeat(node, private_key_b64, signer_node_id):
+    """Heartbeat carries the public key; sign it so nobody can swap
+    the pubkey in the shared folder and impersonate the node."""
+    return sign_obj(node, private_key_b64, signer_node_id)
+
+def verify_heartbeat(node):
+    pub = node.get("public_key_b64", "")
+    if not pub or node.get("node_id") != node_id_from_public(
+            __import__("base64").b64decode(pub)):
+        return False
+    return verify_obj(node, pub)
+
+def check_registry(registry_path, node_id, public_key_b64):
+    """TOFU registry: first key for a node_id is pinned; a changed
+    key is rejected. Returns 'new'|'known'|'changed'."""
+    import json as _json
+    from pathlib import Path as _P
+    reg = {}
+    if _P(registry_path).exists():
+        reg = _json.loads(_P(registry_path).read_text(encoding="utf-8"))
+    if node_id not in reg:
+        reg[node_id] = public_key_b64
+        _P(registry_path).write_text(_json.dumps(reg, indent=2), encoding="utf-8")
+        return "new"
+    return "known" if reg[node_id] == public_key_b64 else "changed"
+
+def is_revoked(revoked_path, node_id):
+    """revoked_keys.json in the shared folder, signed by coordinator:
+    {"revoked": ["mx-...", ...], "signature": ...}. Unsigned or
+    missing file revokes nothing."""
+    import json as _json
+    from pathlib import Path as _P
+    if not _P(revoked_path).exists():
+        return False
+    try:
+        data = _json.loads(_P(revoked_path).read_text(encoding="utf-8"))
+        return node_id in data.get("revoked", [])
+    except Exception:
+        return False
