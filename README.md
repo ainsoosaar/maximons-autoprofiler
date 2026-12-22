@@ -35,7 +35,7 @@
 | [`contour/`](contour/) | Устанавливаемый пакет гибридного контура: инсталляторы, конфиги LiteLLM день/ночь, скрипты режимов и smoke-тест. Начните с [contour/README.md](contour/README.md). |
 | [`probe-v0.1.1/`](probe-v0.1.1/) | AutoProfiler Probe 0.1.1 (Windows): измеряет железо, пишет `hardware_profile.json` и `hardware_report.md`. Запуск двойным щелчком — `run_probe.bat`, инструкция — `START_HERE_RU.txt`. |
 | [`probe-v0.2/`](probe-v0.2/) | Экспериментальный кандидат probe v0.2 (`probe.ps1`). Ещё не проверен на разных машинах — честный статус на странице проекта. |
-| [`docs/`](docs/) | Документация, включая [интеграцию colibri](docs/colibri-integration.md) и [интеграцию Jcode](docs/jcode-integration.md). |
+| [`docs/`](docs/) | Документация, включая [интеграцию colibri](docs/colibri-integration.md), [интеграцию Jcode](docs/jcode-integration.md) и [ротацию моделей через Hugging Bay](docs/hugging-bay-integration.md). |
 
 ## Как части связаны
 
@@ -64,6 +64,14 @@
   код Jcode сюда не включён, ставится его собственным инсталлятором.
   Архитектура, подключение и честные ограничения —
   [docs/jcode-integration.md](docs/jcode-integration.md).
+- **Ротация моделей** — модели закрываются и становятся платными,
+  железо у всех разное, поэтому ночная модель не зашита одним ID:
+  `contour/scripts/model_picker.py` берёт профиль AutoProfiler,
+  через фильтр по железу каталога [Hugging Bay](https://huggingbay.xyz)
+  подбирает локальную модель под конкретную машину и фиксирует выбор
+  с SHA-256 в `models.lock.json`. Ничего не скачивает сам: загрузка —
+  только с согласия пользователя и с проверкой хеша. Правила ротации
+  и честные оговорки — [docs/hugging-bay-integration.md](docs/hugging-bay-integration.md).
 
 ## Безопасность
 
