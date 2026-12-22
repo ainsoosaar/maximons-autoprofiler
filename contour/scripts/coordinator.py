@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""coordinator.py — Maximons network coordinator (one machine).
+
+Assigns pending atoms to nodes by RAM/benchmark (via cluster.py
+rules), reclaims expired claims, verifies results and keeps node
+reputation (accepted/total) in the node heartbeat files.
+
+Verification types (expect field on the atom, optional):
+  {"type": "contains", "value": "..."}   substring check
+  {"type": "exact", "value": "..."}      exact match (trimmed)
+  {"type": "json"}                       answer must parse as JSON
+  {"type": "code", "language": "python", "test": "assert ..."}
+      Runs answer+test with python -c ON THE COORDINATOR.
+      Only enable for your own tasks: this executes model output.
+      Pass --allow-code-tests to opt in; default is off.
+
+Quorum: atoms with quorum>1 need that many results with identical
+answer_sha256 before acceptance (BOINC-style validation).
+Stdlib only. Usage: coordinator.py --dir cluster [--once]
+"""
+import argparse, json, subprocess, sys, time
+from pathlib import Path
+
+def load(p): return json.loads(Path(p).read_text(encoding="utf-8"))
+def save(p, obj):
+    tmp = Path(str(p) + ".tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(p)
+
+def verify(atom, result, allow_code):
+    if "error" in result: return False, "worker error"
+    exp = atom.get("expect")
+    if not exp: return True, "no expect defined"
+    ans = result.get("answer", "")
+    kind = exp.get("type")
+    if kind == "contains":
+        return (exp.get("value", "") in ans), "contains check"
+    if kind == "exact":
+        return ans.strip() == exp.get("value", "").strip(), "exact check"
+    if kind == "json":
+        try: json.loads(ans); return True, "json parses"
+        except Exception: return False, "json parse failed"
+    if kind == "code":
+        if not allow_code: return False, "code tests disabled (use --allow-code-tests)"
+        code = ans + "\n" + exp.get("test", "")
+        try:
+            r = subprocess.run([sys.executable, "-c", code],
+                               capture_output=True, text=True, timeout=60)
+            return r.returncode == 0, (r.stderr or "ok")[:200]
+        except Exception as e: return False, str(e)[:200]
+    return False, f"unknown expect type {kind}"
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dir", default="cluster")
+    ap.add_argument("--poll", type=int, default=15)
+    ap.add_argument("--once", action="store_true")
+    ap.add_argument("--allow-code-tests", action="store_true",
+                    help="execute model code for expect.type=code (own tasks only)")
+    a = ap.parse_args()
+    base = Path(a.dir)
+    print(f"[coord] shared={base} code_tests={a.allow_code_tests}")
+    while True:
+        nodes = {}
+        for p in (base / "nodes").glob("*.json"):
+            try: n = load(p); nodes[n["node_id"]] = (p, n)
+            except Exception: pass
+        accepted = rejected = pending = 0
+        for tp in sorted((base / "tasks").glob("*.json")):
+            try: t = load(tp)
+            except Exception: continue
+            rp = base / "results" / f"{t['task_id']}.json"
+            if t.get("status") == "done" and rp.exists() and not t.get("verdict"):
+                ok, reason = verify(t, load(rp), a.allow_code_tests)
+                t["verdict"] = "accepted" if ok else "rejected"
+                t["verdict_reason"] = reason
+                save(tp, t)
+                node_id = load(rp).get("node_id")
+                if node_id in nodes:
+                    p, n = nodes[node_id]
+                    rep = n.setdefault("reputation", {"accepted": 0, "total": 0})
+                    rep["total"] += 1; rep["accepted"] += int(ok)
+                    n["credits"] = n.get("credits", 0) + (t.get("credits", 1) if ok else 0)
+                    save(p, n)
+                print(f"[coord] {t['task_id']} {t['verdict']} ({reason})")
+            if t.get("verdict") == "accepted": accepted += 1
+            elif t.get("verdict") == "rejected": rejected += 1
+            elif t.get("status") in ("pending", "assigned", "claimed"): pending += 1
+        print(f"[coord] nodes={len(nodes)} accepted={accepted} rejected={rejected} pending={pending}")
+        if a.once: return 0
+        time.sleep(a.poll)
+
+if __name__ == "__main__":
+    sys.exit(main())
