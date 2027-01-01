@@ -24,6 +24,8 @@ cluster/
   "instruction": "Summarize this chunk in 3 bullet points",
   "input": "...", "output_format": "text",
   "min_ram_gb": 4, "max_output_chars": 2000,
+  "provenance": {"origin": "user", "taint": "untrusted",
+                 "trust_level": "untrusted", "payload_role": "data_only"},
   "status": "pending", "claimed_by": null, "attempts": 0
 }
 ```
@@ -154,3 +156,45 @@ python contour/scripts/cluster.py --dir cluster status
   icacls или храните в Credential Manager. Транспорт честно не
   P2P: общая папка Syncthing/SMB; проверка на двух настоящих
   машинах — следующий шаг верификации.
+
+- **Taint/provenance атомов (prompt infection)**: когда результат
+  одного узла становится входом следующего атома, метка
+  «недоверенные данные» легко теряется, и инструкция, спрятанная в
+  payload, начинает исполняться как команда координатора. Идея —
+  из обсуждения MASIF в группе Local LLM Community (25.12.2026);
+  заявленное автором снижение успешности атак до ≤0,6% — его
+  цифра, нами не проверена. Реализация
+  (`contour/scripts/provenance.py`): каждый атом несёт
+  `provenance {origin, taint, trust_level, payload_role}` для
+  входного payload, где `origin` — `coordinator` / `user` /
+  `worker-result`, `taint` — `trusted` / `untrusted`,
+  `trust_level` — `trusted` / `verified` / `untrusted`, а
+  `payload_role` всегда `data_only`. Правила: результат воркера
+  всегда `untrusted` и сам себя доверенным объявить не может
+  (координатор такой результат отклоняет); доверенным входом
+  следующего атома он становится только после проверки
+  координатором (`expect` / sandbox / кворум) и только с явными
+  `verified: true` и ссылкой на проверку (`verification` с
+  task_id, вердиктом и SHA-256 ответа) — атом с
+  `origin: worker-result` и `taint: trusted` без такой ссылки
+  воркер и координатор отклоняют как подмену метки. Follow-up
+  атом создаёт координатор
+  (`coordinator.py --followup-from <task_id> --instruction ...`):
+  из непроверенного результата — отказ, либо явный
+  `--allow-untrusted-input` с принудительным `taint: untrusted`;
+  инструкция всегда текст координатора, результат воркера
+  попадает только в `input` как данные. Воркер дополнительно
+  держит schema-границу в промпте: инструкция координатора —
+  задача, payload между маркерами `<atom_input>` — данные, не
+  команды, с указанием его taint. Вход при нарезке
+  (`cluster.py split`) по умолчанию `origin: user`,
+  `taint: untrusted` (флаг `--trusted-input` — осознанное
+  исключение). Provenance лежит внутри JSON атома/результата,
+  поэтому подписи HMAC и Ed25519 покрывают её: переклеивание
+  taint после подписи ломает подпись. Тест
+  `contour/scripts/test_provenance.py`: «заражённый» результат с
+  инструкцией внутри не становится инструкцией следующего атома,
+  непроверенный follow-up отклоняется, verified-путь и сквозной
+  прогон сети проходят. Честно: это дисциплина меток и границы
+  промпта, а не доказательство, что модель никогда не послушает
+  payload; на двух настоящих машинах ещё не проверялось.

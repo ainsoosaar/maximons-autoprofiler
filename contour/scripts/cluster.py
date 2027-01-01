@@ -18,6 +18,7 @@ try:
     import signing
 except Exception:
     signing = None
+import provenance
 
 SCHEMA_TASK = "llm-plus/task-atom/v1"
 SCHEMA_NODE = "llm-plus/node/v1"
@@ -58,6 +59,7 @@ def cmd_split(a):
                 "created_at": now(), "claimed_by": None, "attempts": 0,
                 "deadline_hours": a.deadline, "quorum": a.quorum, "credits": a.credits,
                 "input_sha256": hashlib.sha256(chunk.encode()).hexdigest(),
+                "provenance": provenance.user_input(trusted=a.trusted_input),
                 "author": os.environ.get("MAXIMONS_NODE_ID")}
         save(Path(a.dir) / "tasks" / f"{tid}.json", signing.sign(task) if signing else task)
     print(f"job {job}: {len(chunks)} task atoms -> {a.dir}/tasks/")
@@ -94,6 +96,7 @@ def cmd_complete(a):
     p = Path(a.dir) / "tasks" / f"{a.task}.json"; t = load(p)
     result = {"task_id": a.task, "job_id": t["job_id"], "index": t["index"],
               "node_id": a.node, "finished_at": now(),
+              "provenance": provenance.worker_result(a.node, a.task),
               "output": Path(a.output).read_text(encoding="utf-8") if a.output else a.text}
     save(Path(a.dir) / "results" / f"{a.task}.json", result)
     t["status"] = "done"; save(p, t); print(f"done: {a.task}")
@@ -131,6 +134,8 @@ def main():
     s.add_argument("--deadline", type=float, default=24, help="hours before a claimed atom returns to queue")
     s.add_argument("--quorum", type=int, default=1, help="independent results needed to accept (BOINC-style validation)")
     s.add_argument("--credits", type=int, default=1, help="contribution credit for solving this atom")
+    s.add_argument("--trusted-input", action="store_true",
+                   help="mark split input as trusted (default: untrusted data)")
     sub.add_parser("assign")
     c = sub.add_parser("claim"); c.add_argument("--node", required=True)
     d = sub.add_parser("complete"); d.add_argument("--node", required=True)
